@@ -2,6 +2,27 @@
 
 Extract DVD titles from a local DVD-Video directory into individual VOB files. The command reports cell boundaries, sector ranges and navigation packet counts. It copies the original sectors without re-encoding the video or audio.
 
+## Linux downloads
+
+From [v0.3.8 onward](https://github.com/CraigWatt/dvdnavtex/releases/latest), each release includes two standalone Linux archives. Check `uname -m` and download the matching file and `SHA256SUMS` from the same release.
+
+| Machine | Archive |
+| --- | --- |
+| `x86_64` | `dvdnavtex-linux-x86_64.tar.gz` |
+| `aarch64` or `arm64` | `dvdnavtex-linux-arm64.tar.gz` |
+
+For example, to verify and install the x86_64 build from the download directory, run the following. On ARM64 set `arch=arm64` instead.
+
+```sh
+arch=x86_64
+name="dvdnavtex-linux-$arch"
+grep -F "  $name.tar.gz" SHA256SUMS | sha256sum --check - &&
+  tar -xzf "$name.tar.gz" &&
+  install -Dm755 "$name/dvdnavtex" "$HOME/.local/bin/dvdnavtex"
+```
+
+Run `"$HOME/.local/bin/dvdnavtex" /path/to/custom_dvd` from an empty output directory. The executable statically links musl and libdvdread 6.1.3 and needs no separate DVD library. It targets unencrypted DVD directories. The archive includes source, build instructions in `source/scripts/package-linux.sh`, and dependency notices.
+
 ## Build
 
 The build uses a C11 compiler, Make, pkg-config and the installed **libdvdread** development files. It no longer clones VideoLAN repositories or runs Autotools. This addresses the upstream build-system change reported in [issue #2](https://github.com/CraigWatt/dvdnavtex/issues/2).
@@ -56,7 +77,7 @@ make test
 
 Use `make test BBB_DIR=/path/to/bbb_dvd_creator` for another checkout. Allow about 2 GiB of temporary space. The [test](tests/integration.sh) authors a three-title DVD from the generator's Big Buck Bunny sample, compares each extracted VOB byte for byte with the authored file, and checks navigation detection and failure handling. It removes its temporary directory on exit.
 
-[CI](.github/workflows/ci.yml) tests Ubuntu and macOS with a pinned generator revision. Version tags such as `v1.2.3` also trigger a standalone macOS build and installer release for the runner's architecture. Windows builds are unverified.
+[CI](.github/workflows/ci.yml) tests Ubuntu on x86_64 and ARM64 and macOS with a pinned generator revision. Each Linux runner also builds a static executable, checks the ELF architecture and dependencies, and repeats the integration test from the extracted release archive. Version tags such as `v1.2.3` also trigger a standalone macOS build and installer release for the runner's architecture. Windows builds are unverified.
 
 ## Homebrew releases
 

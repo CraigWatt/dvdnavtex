@@ -16,7 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: arm64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,11 +36,21 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libdvdread-dev dvdauthor ffmpeg
+          sudo apt-get install -y build-essential pkg-config libdvdread-dev dvdauthor ffmpeg musl-tools
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
         run: brew install pkgconf libdvdread dvdauthor ffmpeg
       - run: make test BBB_DIR=fixture
+      - name: Build and test the standalone Linux archive
+        if: runner.os == 'Linux'
+        run: bash scripts/package-linux.sh
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dvdnavtex-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
       - name: Test and package the standalone macOS executable
         if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
         run: |
@@ -66,10 +81,22 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: macos-installer
-      - name: Publish macOS package
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+      - name: Check release assets
+        run: |
+          sha256sum dvdnavtex.pkg dvdnavtex-linux-x86_64.tar.gz dvdnavtex-linux-arm64.tar.gz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Publish macOS and Linux packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dvdnavtex.pkg --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          gh release create "$GITHUB_REF_NAME" dvdnavtex.pkg \
+            dvdnavtex-linux-x86_64.tar.gz dvdnavtex-linux-arm64.tar.gz SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --notes "Linux archives include standalone binaries for x86_64 and ARM64. Extract the matching archive and run dvdnavtex. The macOS installer targets Apple Silicon. Verify downloads with SHA256SUMS."
 
   notify-tap:
     needs: release
