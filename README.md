@@ -1,54 +1,59 @@
-# DVD Navigation Packet Extractor
+# dvdnavtex
 
-## Overview
+Extract DVD titles from a local DVD-Video directory into individual VOB files. The command reports cell boundaries, sector ranges and navigation packet counts. It copies the original sectors without re-encoding the video or audio.
 
-**DVD Navigation Packet Extractor** is a powerful command-line tool designed to parse DVD IFO files, extract detailed title and cell information, and pinpoint the exact sectors within VOB files where each title and cell starts. This facilitates efficient extraction and processing of specific DVD content, such as NAV packets, video streams, audio tracks, and subtitles.
+## Build
 
-## Features
+The build uses a C11 compiler, Make, pkg-config and the installed **libdvdread** development files. It no longer clones VideoLAN repositories or runs Autotools. This addresses the upstream build-system change reported in [issue #2](https://github.com/CraigWatt/dvdnavtex/issues/2).
 
-- **Parse DVD IFO Files**: Reads `VIDEO_TS.IFO` and `VTS_XX_0.IFO` files to extract comprehensive title and cell information.
-- **Sector Mapping**: Identifies and maps the start and end sectors for each title and cell within the VOB files.
-- **Data Extraction**: Reads data from VOB files based on sector ranges and writes them into separate `.vob` files for each title.
-- **NAV Packet Detection**: Scans for NAV packets within the extracted data to retrieve navigation information.
-- **Cross-Platform Support**: Compatible with macOS systems and utilizes `libdvdread` and `libdvdcss` libraries.
-- **Efficient Processing**: Reads data in chunks to manage memory usage effectively, making it suitable for processing large DVDs.
+On macOS, install the Xcode Command Line Tools and then run:
 
-## Table of Contents
+```sh
+brew install pkgconf libdvdread
+```
 
-- [Installation](#installation)
-- [Build Instructions](#build-instructions)
-  - [Prerequisites](#prerequisites)
-  - [Build](#build)
-  - [Clean Build](#clean-build)
-- [Usage](#usage)
-  - [Syntax](#syntax)
-  - [Example](#example)
-- [Example Output](#example-output)
-- [Dependencies](#dependencies)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgments](#acknowledgments)
+On Ubuntu or Debian, run:
 
-## Installation
+```sh
+sudo apt-get update
+sudo apt-get install build-essential pkg-config libdvdread-dev
+```
 
-### Prerequisites
+Build from a checkout:
 
-Before installing **DVD Navigation Packet Extractor**, ensure you have the following prerequisites installed on your system:
+```sh
+git clone https://github.com/CraigWatt/dvdnavtex.git
+cd dvdnavtex
+make build
+```
 
-- **C Compiler**: GCC or Clang.
-- **Git**: For cloning repositories.
-- **Make**: For building the project.
-- **libdvdread**, **libdvdnav**, and **libdvdcss**: Libraries for reading and decrypting DVD content.
+If discovery fails, check `pkg-config --modversion dvdread`. For a nonstandard installation, add the directory containing `dvdread.pc` to `PKG_CONFIG_PATH`. Run `make clean` before rebuilding after a library change. Old `local_libs/` checkouts are ignored.
 
-### Clone the Repository
+## Extract titles
 
-Begin by cloning the repository to your local machine:
+Use an empty output directory with enough space for the copied data. Pass the DVD root containing `VIDEO_TS/VIDEO_TS.IFO` and the title sets. A single VOB file lacks the title table.
 
-```bash
-git clone https://github.com/yourusername/dvd_nav_packet_extract.git
-cd dvd_nav_packet_extract
+```sh
+mkdir extracted
+cd extracted
+../dvdnavtex "/path/to/custom_dvd"
+```
 
-usage:
+A three-title disc produces `title_01.vob`, `title_02.vob` and `title_03.vob` in the current directory. Existing files are preserved. The command returns a nonzero status if any title fails. Successfully written titles remain available.
 
-find . -type d -name "VIDEO_TS" -exec sh -c 'cd "$(dirname "$1")" && dvdnavtex "$(basename "$1")"' _ {} \;
+### Scope
 
+This tool is intended for simple, linear DVD-Video layouts. It resolves each title through its chapter table and copies the contiguous range from the first sector to the last sector of its program chain. It rejects titles spanning multiple program chains. Shared chains, noncontiguous cells, branching and multiple camera angles may include extra material. Packet counts describe the copied sectors. They do not simulate DVD menu commands or playback.
+
+## Integration test
+
+Install FFmpeg (including ffprobe) and dvdauthor using `brew install ffmpeg dvdauthor` or `sudo apt-get install ffmpeg dvdauthor`. From the dvdnavtex repository root, clone the test generator alongside it if needed:
+
+```sh
+git clone https://github.com/CraigWatt/bbb_dvd_creator.git ../bbb_dvd_creator
+make test
+```
+
+Use `make test BBB_DIR=/path/to/bbb_dvd_creator` for another checkout. Allow about 2 GiB of temporary space. The [test](tests/integration.sh) authors a three-title DVD from the generator's Big Buck Bunny sample, compares each extracted VOB byte for byte with the authored file, and checks navigation detection and failure handling. It removes its temporary directory on exit.
+
+[CI](.github/workflows/ci.yml) tests Ubuntu and macOS with a pinned generator revision. Version tags such as `v1.2.3` also trigger a standalone macOS build and installer release for the runner's architecture. Windows builds are unverified.

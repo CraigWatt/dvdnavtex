@@ -1,218 +1,126 @@
-#include <stdio.h>
-#include <stdlib.h>
+#include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <dvdread/dvd_reader.h>
 #include <dvdread/ifo_read.h>
-#include <dvdread/ifo_types.h>
 
-#define CHUNK_SIZE 100 // Number of sectors per chunk
+#define CHUNK_SIZE 100
+#define SECTOR_SIZE 2048
 
-// Function to process the data read from the DVD (e.g., write to file)
-void process_title_data(uint8_t *data, size_t data_size, unsigned int title_number) {
-    // Example: Write the data to a file
-    char filename[256];
-    snprintf(filename, sizeof(filename), "title_%02u.vob", title_number);
-
-    FILE *fp = fopen(filename, "ab"); // Use "ab" to append data if file exists
-    if (!fp) {
-        fprintf(stderr, "Failed to open file %s for writing\n", filename);
-        return;
-    }
-
-    fwrite(data, 1, data_size, fp);
-    fclose(fp);
-
-    printf("Processed %zu bytes for Title %u\n", data_size, title_number);
+static int is_nav_packet(const uint8_t *sector) {
+    // The MPEG pack header precedes the PCI and DSI private-stream packets.
+    return memcmp(sector, "\x00\x00\x01\xba", 4) == 0 &&
+           memcmp(sector + 0x26, "\x00\x00\x01\xbf\x03\xd4\x00", 7) == 0 &&
+           memcmp(sector + 0x400, "\x00\x00\x01\xbf\x03\xfa\x01", 7) == 0;
 }
 
-// Function to check if a sector contains a NAV packet
-int is_nav_packet(uint8_t *sector) {
-    // NAV packets start with packet_start_code_prefix (0x000001) and stream_id (0xBF)
-    return (sector[0] == 0x00 && sector[1] == 0x00 &&
-            sector[2] == 0x01 && sector[3] == 0xBF);
+static int copy_title(dvd_file_t *file, unsigned number, uint32_t first, uint32_t last) {
+    if (first > last || last > INT_MAX || DVDFileSize(file) <= (int)last) {
+        fprintf(stderr, "Invalid sector range for title %u\n", number);
+        return 1;
+    }
+    char path[64];
+    snprintf(path, sizeof(path), "title_%02u.vob", number);
+    FILE *out = fopen(path, "wbx");
+    if (!out) {
+        perror(path);
+        return 1;
+    }
+
+    uint8_t buffer[SECTOR_SIZE * CHUNK_SIZE];
+    unsigned nav_count = 0;
+    uint32_t pos = first;
+    while (pos <= last) {
+        uint32_t count = last - pos + 1;
+        if (count > CHUNK_SIZE) count = CHUNK_SIZE;
+        if (DVDReadBlocks(file, (int)pos, count, buffer) != (int)count ||
+            fwrite(buffer, SECTOR_SIZE, count, out) != count) {
+            fprintf(stderr, "I/O failure at sector %u of title %u\n", pos, number);
+            break;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+            nav_count += is_nav_packet(buffer + i * SECTOR_SIZE);
+        pos += count;
+    }
+    if (fclose(out) != 0 || pos <= last) {
+        fprintf(stderr, "Incomplete output: %s\n", path);
+        remove(path);
+        return 1;
+    }
+    printf("Title %u: sectors %u-%u, %u NAV packets -> %s\n",
+           number, first, last, nav_count, path);
+    return 0;
 }
 
-// Function to process a buffer for NAV packets
-void process_buffer_for_nav_packets(uint8_t *buffer, uint32_t sectors, unsigned int title_number) {
-    for (uint32_t i = 0; i < sectors; i++) {
-        uint8_t *sector = buffer + i * 2048;
+static int extract_title(dvd_reader_t *dvd, const title_info_t *title, unsigned number) {
+    unsigned set = title->title_set_nr;
+    unsigned local = title->vts_ttn;
+    if (!set || !local) return 1;
+    ifo_handle_t *ifo = ifoOpen(dvd, set);
+    if (!ifo) return 1;
+    int result = 1;
 
-        if (is_nav_packet(sector)) {
-            // Process the NAV packet
-            printf("Found NAV packet in Title %u at sector offset %u\n", title_number, i);
-            // Additional processing can be done here
+    // Resolve the local title through its chapter table. A title number
+    // is not necessarily a program chain number.
+    if (!ifo->vts_ptt_srpt || !ifo->vts_pgcit ||
+        local > ifo->vts_ptt_srpt->nr_of_srpts) goto done;
+    const ttu_t *chapters = &ifo->vts_ptt_srpt->title[local - 1];
+    if (!chapters->nr_of_ptts || !chapters->ptt) goto done;
+    unsigned chain = chapters->ptt[0].pgcn;
+    if (!chain || chain > ifo->vts_pgcit->nr_of_pgci_srp) goto done;
+    for (unsigned i = 1; i < chapters->nr_of_ptts; ++i) {
+        if (chapters->ptt[i].pgcn != chain) {
+            fprintf(stderr, "Multiple program chains are unsupported\n");
+            goto done;
         }
     }
-}
-
-// Main function to parse IFO files and read VOB data
-void parse_ifo_files(dvd_reader_t *dvd) {
-    // Open VIDEO_TS.IFO
-    ifo_handle_t *vmg_ifo = ifoOpen(dvd, 0);
-    if (!vmg_ifo) {
-        fprintf(stderr, "Failed to open VIDEO_TS.IFO.\n");
-        return;
+    const pgc_t *pgc = ifo->vts_pgcit->pgci_srp[chain - 1].pgc;
+    if (!pgc || !pgc->nr_of_cells || !pgc->cell_playback) goto done;
+    uint32_t first = UINT32_MAX, last = 0;
+    for (unsigned i = 0; i < pgc->nr_of_cells; ++i) {
+        const cell_playback_t *cell = &pgc->cell_playback[i];
+        if (cell->first_sector > cell->last_sector) goto done;
+        if (cell->first_sector < first) first = cell->first_sector;
+        if (cell->last_sector > last) last = cell->last_sector;
+        printf("Title %u cell %u: sectors %u-%u\n", number, i + 1,
+               cell->first_sector, cell->last_sector);
     }
-    printf("Successfully opened VIDEO_TS.IFO\n");
-
-    // Read TT_SRPT
-    if (ifoRead_TT_SRPT(vmg_ifo) == 0 || vmg_ifo->tt_srpt == NULL) {
-        fprintf(stderr, "Failed to read TT_SRPT from VIDEO_TS.IFO.\n");
-        ifoClose(vmg_ifo);
-        return;
+    dvd_file_t *file = DVDOpenFile(dvd, set, DVD_READ_TITLE_VOBS);
+    if (file) {
+        result = copy_title(file, number, first, last);
+        DVDCloseFile(file);
     }
-
-    printf("Number of Titles: %u\n", vmg_ifo->tt_srpt->nr_of_srpts);
-
-    // Iterate over titles
-    for (unsigned int i = 0; i < vmg_ifo->tt_srpt->nr_of_srpts; i++) {
-        title_info_t *title = &vmg_ifo->tt_srpt->title[i];
-        uint8_t title_set_nr = title->title_set_nr; // VTS number
-        uint8_t vts_ttn = title->vts_ttn;           // Title Number within VTS
-
-        printf("\nProcessing Title %u (VTS #%u, VTS_TTN #%u)\n", i + 1, title_set_nr, vts_ttn);
-
-        // Open VTS_XX_0.IFO
-        ifo_handle_t *vts_ifo = ifoOpen(dvd, title_set_nr);
-        if (!vts_ifo) {
-            fprintf(stderr, "Failed to open VTS_%02u_0.IFO.\n", title_set_nr);
-            continue;
-        }
-
-        // Read PGCIT
-        if (ifoRead_PGCIT(vts_ifo) == 0 || vts_ifo->vts_pgcit == NULL) {
-            fprintf(stderr, "Failed to read PGC Information Table from VTS_%02u_0.IFO.\n", title_set_nr);
-            ifoClose(vts_ifo);
-            continue;
-        }
-
-        if (vts_ttn > vts_ifo->vts_pgcit->nr_of_pgci_srp) {
-            fprintf(stderr, "VTS_TTN #%u is out of range in VTS_%02u_0.IFO.\n", vts_ttn, title_set_nr);
-            ifoClose(vts_ifo);
-            continue;
-        }
-
-        pgc_t *pgc = vts_ifo->vts_pgcit->pgci_srp[vts_ttn - 1].pgc;
-        if (!pgc) {
-            fprintf(stderr, "Failed to get PGC for VTS_TTN #%u in VTS_%02u_0.IFO.\n", vts_ttn, title_set_nr);
-            ifoClose(vts_ifo);
-            continue;
-        }
-
-        uint8_t num_cells = pgc->nr_of_cells;
-        printf("Title %u has %u cells.\n", i + 1, num_cells);
-
-        // Variables to hold the overall start and end sectors
-        uint32_t title_start_sector = UINT32_MAX;
-        uint32_t title_end_sector = 0;
-
-        // Iterate over cells to find the start and end sectors
-        for (uint8_t cell_idx = 0; cell_idx < num_cells; cell_idx++) {
-            cell_playback_t *cell_playback = &pgc->cell_playback[cell_idx];
-            uint32_t cell_start_sector = cell_playback->first_sector;
-            uint32_t cell_end_sector = cell_playback->last_sector;
-
-            printf("  Cell %u: Start Sector = %u, End Sector = %u\n",
-                   cell_idx + 1, cell_start_sector, cell_end_sector);
-
-            if (cell_start_sector < title_start_sector) {
-                title_start_sector = cell_start_sector;
-            }
-            if (cell_end_sector > title_end_sector) {
-                title_end_sector = cell_end_sector;
-            }
-        }
-
-        // Calculate total sectors to read
-        uint32_t num_sectors_to_read = title_end_sector - title_start_sector + 1;
-        printf("Title %u overall: Start Sector = %u, End Sector = %u, Total Sectors = %u\n",
-               i + 1, title_start_sector, title_end_sector, num_sectors_to_read);
-
-        // Open VTS VOB files for reading
-        dvd_file_t *vts_file = DVDOpenFile(dvd, title_set_nr, DVD_READ_TITLE_VOBS);
-        if (!vts_file) {
-            fprintf(stderr, "Failed to open VTS_%02u_X.VOB files.\n", title_set_nr);
-            ifoClose(vts_ifo);
-            continue;
-        }
-
-        // Open file for writing (or processing)
-        char filename[256];
-        snprintf(filename, sizeof(filename), "title_%02u.vob", i + 1);
-        FILE *fp = fopen(filename, "wb");
-        if (!fp) {
-            fprintf(stderr, "Failed to open file %s for writing\n", filename);
-            DVDCloseFile(vts_file);
-            ifoClose(vts_ifo);
-            continue;
-        }
-
-        // Read and process in chunks
-        uint32_t sectors_read = 0;
-        while (sectors_read < num_sectors_to_read) {
-            uint32_t sectors_to_read = CHUNK_SIZE;
-            if (sectors_read + sectors_to_read > num_sectors_to_read) {
-                sectors_to_read = num_sectors_to_read - sectors_read;
-            }
-
-            uint8_t buffer[2048 * CHUNK_SIZE];
-            if (DVDReadBlocks(vts_file, title_start_sector + sectors_read, sectors_to_read, buffer) != sectors_to_read) {
-                fprintf(stderr, "Failed to read sectors for Title %u\n", i + 1);
-                break;
-            }
-
-            // Write the buffer to file
-            size_t bytes_written = fwrite(buffer, 2048, sectors_to_read, fp);
-            if (bytes_written != sectors_to_read) {
-                fprintf(stderr, "Failed to write data to file %s\n", filename);
-                break;
-            }
-
-            // Optionally process the buffer for NAV packets
-            process_buffer_for_nav_packets(buffer, sectors_to_read, i + 1);
-
-            sectors_read += sectors_to_read;
-            printf("Read and processed %u/%u sectors for Title %u\r", sectors_read, num_sectors_to_read, i + 1);
-            fflush(stdout);
-        }
-        printf("\nTitle %u data written to %s\n", i + 1, filename);
-
-        // Close file and VTS file
-        fclose(fp);
-        DVDCloseFile(vts_file);
-        ifoClose(vts_ifo);
-    }
-
-    // Close the VMG IFO handle
-    ifoClose(vmg_ifo);
+done:
+    ifoClose(ifo);
+    return result;
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) {
+    if (argc != 2) {
         fprintf(stderr, "Usage: %s <dvd_directory>\n", argv[0]);
         return 1;
     }
-
-    // Set debug level (optional)
-    // DVDReadSetDebugLevel(2);
-
-    const char *dvd_directory = argv[1];
-
-    // Open the DVD
-    dvd_reader_t *dvd = DVDOpen(dvd_directory);
+    dvd_reader_t *dvd = DVDOpen(argv[1]);
     if (!dvd) {
-        fprintf(stderr, "Failed to open DVD at '%s'.\n", dvd_directory);
+        fprintf(stderr, "Cannot open DVD: %s\n", argv[1]);
         return 1;
     }
-    printf("Successfully opened DVD at '%s'.\n", dvd_directory);
-
-    // Parse IFO files and extract data
-    parse_ifo_files(dvd);
-
-    // Close the DVD
+    ifo_handle_t *ifo = ifoOpen(dvd, 0);
+    int failed = 0;
+    if (!ifo || !ifo->tt_srpt || !ifo->tt_srpt->nr_of_srpts) {
+        fprintf(stderr, "Cannot read DVD title table\n");
+        failed = 1;
+    } else {
+        printf("Number of Titles: %u\n", ifo->tt_srpt->nr_of_srpts);
+        for (unsigned i = 0; i < ifo->tt_srpt->nr_of_srpts; ++i) {
+            if (extract_title(dvd, &ifo->tt_srpt->title[i], i + 1)) {
+                fprintf(stderr, "Failed to extract title %u\n", i + 1);
+                failed = 1;
+            }
+        }
+    }
+    if (ifo) ifoClose(ifo);
     DVDClose(dvd);
-
-    printf("Extraction completed.\n");
-    return 0;
+    return failed;
 }
