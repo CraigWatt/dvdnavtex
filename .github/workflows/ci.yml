@@ -70,3 +70,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dvdnavtex.pkg --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  notify-tap:
+    needs: release
+    uses: ./.github/workflows/notify-tap.yml
+    secrets:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

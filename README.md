@@ -57,3 +57,9 @@ make test
 Use `make test BBB_DIR=/path/to/bbb_dvd_creator` for another checkout. Allow about 2 GiB of temporary space. The [test](tests/integration.sh) authors a three-title DVD from the generator's Big Buck Bunny sample, compares each extracted VOB byte for byte with the authored file, and checks navigation detection and failure handling. It removes its temporary directory on exit.
 
 [CI](.github/workflows/ci.yml) tests Ubuntu and macOS with a pinned generator revision. Version tags such as `v1.2.3` also trigger a standalone macOS build and installer release for the runner's architecture. Windows builds are unverified.
+
+## Homebrew releases
+
+After the tag workflow publishes a release, it calls [Notify Homebrew tap](.github/workflows/notify-tap.yml). Publishing a stable release manually also triggers a check. The [tap](https://github.com/CraigWatt/homebrew-dvdnavtex) discovers the latest stable release independently and tests the new formula before committing it.
+
+The notification uses the `HOMEBREW_TAP_TOKEN` Actions secret in **dvdnavtex**. Scope the fine-grained token to **CraigWatt/homebrew-dvdnavtex** with Actions read and write. When rotating it, run **Notify Homebrew tap** from Actions to check the connection. A failed notification does not undo a published release. The tap also checks hourly.
