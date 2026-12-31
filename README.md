@@ -83,7 +83,7 @@ make test
 
 Use `make test BBB_DIR=/path/to/bbb_dvd_creator` for another checkout. Allow about 2 GiB of temporary space. The [test](tests/integration.sh) authors a three-title DVD from the generator's Big Buck Bunny sample, compares each extracted VOB byte for byte with the authored file, and checks navigation detection and failure handling. It removes its temporary directory on exit.
 
-[CI](.github/workflows/ci.yml) tests Ubuntu and macOS on native x86_64 and ARM64 runners with a pinned generator revision. Each Linux runner also builds a static executable, checks the ELF architecture and dependencies, and repeats the integration test from the extracted release archive. Both Macs test their standalone builds before CI combines them with `lipo` and checks the unpacked installer. Version tags such as `v1.2.3` publish all three packages and their checksums. Windows builds are unverified.
+[CI](.github/workflows/ci.yml) tests Ubuntu and macOS on native x86_64 and ARM64 runners using a single reference DVD authored on Ubuntu from a pinned generator revision. To reuse a generated DVD locally, run `make test DVD_FIXTURE=/absolute/path/to/custom_dvd`. Each Linux runner also builds a static executable, checks the ELF architecture and dependencies, and repeats the integration test from the extracted release archive. Both Macs test their standalone builds before CI combines them with `lipo` and checks the unpacked installer. Version tags such as `v1.2.3` publish all three packages and their checksums. Windows builds are unverified.
 
 ## Homebrew releases
 

@@ -10,7 +10,34 @@ permissions:
   contents: read
 
 jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: CraigWatt/bbb_dvd_creator
+          ref: c397dee70c09b28b9e7ced65fa157271fdacf43f
+          path: fixture
+          persist-credentials: false
+      - name: Author one reference DVD for every architecture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dvdauthor ffmpeg
+          fixture/bbb_dvd_creator.sh -q fixture/bbb_sunflower_1080p_30fps_normal_transcoded.mp4
+          cp fixture/README.md custom_dvd/SAMPLE-CREDITS.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-dvd
+          path: custom_dvd/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   test:
+    needs: fixture
+    env:
+      DVD_FIXTURE: ${{ github.workspace }}/fixture
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -30,21 +57,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          repository: CraigWatt/bbb_dvd_creator
-          ref: c397dee70c09b28b9e7ced65fa157271fdacf43f
+          name: test-dvd
           path: fixture
-          persist-credentials: false
       - name: Install Ubuntu dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libdvdread-dev dvdauthor ffmpeg musl-tools
+          sudo apt-get install -y build-essential pkg-config libdvdread-dev musl-tools
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install pkgconf libdvdread dvdauthor ffmpeg
-      - run: make test BBB_DIR=fixture
+        run: brew install pkgconf libdvdread
+      - run: make test
       - name: Build and test the standalone Linux archive
         if: runner.os == 'Linux'
         run: bash scripts/package-linux.sh
@@ -65,7 +90,7 @@ jobs:
             -e "s|-ldvdread|$(pkg-config --variable=libdir dvdread)/libdvdread.a|" \
             -e "s|-ldvdcss|$(pkg-config --variable=libdir libdvdcss)/libdvdcss.a|")
           make clean
-          make test DVD_LIBS="$libs" BBB_DIR=fixture
+          make test DVD_LIBS="$libs"
           if otool -L dvdnavtex | grep -q 'libdvd'; then exit 1; fi
           test "$(lipo -archs dvdnavtex)" = "$ARCH"
       - uses: actions/upload-artifact@v4
