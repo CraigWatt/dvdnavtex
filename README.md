@@ -2,6 +2,12 @@
 
 Extract DVD titles from a local DVD-Video directory into individual VOB files. The command reports cell boundaries, sector ranges and navigation packet counts. It copies the original sectors without re-encoding the video or audio.
 
+## macOS downloads
+
+Download `dvdnavtex.pkg` and `SHA256SUMS` from the [same release](https://github.com/CraigWatt/dvdnavtex/releases/latest). The universal installer contains both Intel (`x86_64`) and Apple Silicon (`arm64`) code. Earlier installers through v0.3.8 are Apple Silicon only.
+
+Verify the installer from the download directory with `grep '  dvdnavtex.pkg$' SHA256SUMS | shasum -a 256 -c -`. The package installs `/usr/local/bin/dvdnavtex`. It is unsigned and not notarized. You can also [install from Homebrew](https://github.com/CraigWatt/homebrew-dvdnavtex).
+
 ## Linux downloads
 
 From [v0.3.8 onward](https://github.com/CraigWatt/dvdnavtex/releases/latest), each release includes two standalone Linux archives. Check `uname -m` and download the matching file and `SHA256SUMS` from the same release.
@@ -77,7 +83,7 @@ make test
 
 Use `make test BBB_DIR=/path/to/bbb_dvd_creator` for another checkout. Allow about 2 GiB of temporary space. The [test](tests/integration.sh) authors a three-title DVD from the generator's Big Buck Bunny sample, compares each extracted VOB byte for byte with the authored file, and checks navigation detection and failure handling. It removes its temporary directory on exit.
 
-[CI](.github/workflows/ci.yml) tests Ubuntu on x86_64 and ARM64 and macOS with a pinned generator revision. Each Linux runner also builds a static executable, checks the ELF architecture and dependencies, and repeats the integration test from the extracted release archive. Version tags such as `v1.2.3` also trigger a standalone macOS build and installer release for the runner's architecture. Windows builds are unverified.
+[CI](.github/workflows/ci.yml) tests Ubuntu and macOS on native x86_64 and ARM64 runners with a pinned generator revision. Each Linux runner also builds a static executable, checks the ELF architecture and dependencies, and repeats the integration test from the extracted release archive. Both Macs test their standalone builds before CI combines them with `lipo` and checks the unpacked installer. Version tags such as `v1.2.3` publish all three packages and their checksums. Windows builds are unverified.
 
 ## Homebrew releases
 

@@ -16,12 +16,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
         include:
           - os: ubuntu-24.04
             arch: x86_64
           - os: ubuntu-24.04-arm
             arch: arm64
+          - os: macos-latest
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,28 +55,62 @@ jobs:
           path: dvdnavtex-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 7
-      - name: Test and package the standalone macOS executable
-        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+      - name: Test the standalone macOS executable natively
+        if: runner.os == 'macOS'
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
+          test "$(uname -m)" = "$ARCH"
           libs=$(pkg-config --static --libs dvdread | sed \
             -e "s|-ldvdread|$(pkg-config --variable=libdir dvdread)/libdvdread.a|" \
             -e "s|-ldvdcss|$(pkg-config --variable=libdir libdvdcss)/libdvdcss.a|")
           make clean
           make test DVD_LIBS="$libs" BBB_DIR=fixture
           if otool -L dvdnavtex | grep -q 'libdvd'; then exit 1; fi
-          mkdir -p payload/usr/local/bin
-          cp dvdnavtex payload/usr/local/bin/
-          pkgbuild --root payload --identifier com.craigwatt.dvdnavtex \
-            --version "${GITHUB_REF_NAME#v}" --install-location / dvdnavtex.pkg
+          test "$(lipo -archs dvdnavtex)" = "$ARCH"
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+        if: runner.os == 'macOS'
+        with:
+          name: native-${{ matrix.arch }}
+          path: dvdnavtex
+          if-no-files-found: error
+          retention-days: 7
+
+  macos-installer:
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+      - name: Assemble and verify the universal installer
+        run: |
+          version=0.0.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version=${GITHUB_REF_NAME#v}; fi
+          mkdir -p payload/usr/local/bin
+          exe=payload/usr/local/bin/dvdnavtex
+          lipo -create native-arm64/dvdnavtex native-x86_64/dvdnavtex -output "$exe"
+          chmod 755 "$exe"
+          codesign --force --sign - "$exe"
+          pkgbuild --root payload --identifier com.craigwatt.dvdnavtex \
+            --version "$version" --install-location / dvdnavtex.pkg
+          pkgutil --expand-full dvdnavtex.pkg unpacked
+          installed=unpacked/Payload/usr/local/bin/dvdnavtex
+          test -x "$installed"
+          cmp "$exe" "$installed"
+          lipo -verify_arch arm64 x86_64 "$installed"
+          lipo -info "$installed"
+          codesign --verify --all-architectures "$installed"
+      - uses: actions/upload-artifact@v4
         with:
           name: macos-installer
           path: dvdnavtex.pkg
           if-no-files-found: error
+          retention-days: 7
 
   release:
-    needs: test
+    needs: macos-installer
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -96,7 +134,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dvdnavtex.pkg \
             dvdnavtex-linux-x86_64.tar.gz dvdnavtex-linux-arm64.tar.gz SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --notes "Linux archives include standalone binaries for x86_64 and ARM64. Extract the matching archive and run dvdnavtex. The macOS installer targets Apple Silicon. Verify downloads with SHA256SUMS."
+            --notes "Linux archives include standalone binaries for x86_64 and ARM64. Extract the matching archive and run dvdnavtex. The universal macOS installer supports Intel and Apple Silicon Macs. Verify downloads with SHA256SUMS."
 
   notify-tap:
     needs: release
