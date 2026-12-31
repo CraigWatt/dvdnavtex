@@ -82,7 +82,7 @@ make
 make install PREFIX="$HOME/.local"
 ```
 
-The flags and [manual page](docs/dvdnavtex.1) are new in the v0.4.0 development tree. For packaging use `make install PREFIX=/usr DESTDIR="$PWD/stage"`. If the build cannot find libdvdread, check `pkg-config --modversion dvdread`.
+The flags and [manual page](docs/dvdnavtex.1) are available from v0.4.0 onward. For packaging use `make install PREFIX=/usr DESTDIR="$PWD/stage"`. If the build cannot find libdvdread, check `pkg-config --modversion dvdread`.
 
 ## Testing and contributions
 

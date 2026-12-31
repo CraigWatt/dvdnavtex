@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — Unreleased
+## [0.4.0](https://github.com/CraigWatt/dvdnavtex/releases/tag/v0.4.0)
 
 - Add help and version flags, a manual page and staged installation with `PREFIX` and `DESTDIR`.
 - Add an LLVM coverage report, packaging checks and an Arch Linux packaging template.
