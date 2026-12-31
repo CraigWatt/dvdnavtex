@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: CraigWatt/bbb_dvd_creator
           ref: c397dee70c09b28b9e7ced65fa157271fdacf43f
@@ -26,7 +26,7 @@ jobs:
           sudo apt-get install -y dvdauthor ffmpeg
           fixture/bbb_dvd_creator.sh -q fixture/bbb_sunflower_1080p_30fps_normal_transcoded.mp4
           cp fixture/README.md custom_dvd/SAMPLE-CREDITS.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: test-dvd
           path: custom_dvd/
@@ -54,10 +54,10 @@ jobs:
           - os: macos-15-intel
             arch: x86_64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-dvd
           path: fixture
@@ -93,7 +93,7 @@ jobs:
             cat coverage/summary.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-24.04'
         with:
           name: extractor-coverage
@@ -102,7 +102,7 @@ jobs:
       - name: Build and test the standalone Linux archive
         if: runner.os == 'Linux'
         run: bash scripts/package-linux.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
           name: linux-${{ matrix.arch }}
@@ -122,7 +122,7 @@ jobs:
           make test DVD_LIBS="$libs"
           if otool -L dvdnavtex | grep -q 'libdvd'; then exit 1; fi
           test "$(lipo -archs dvdnavtex)" = "$ARCH"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
         with:
           name: native-${{ matrix.arch }}
@@ -135,10 +135,10 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: native-*
       - name: Assemble and verify the universal installer
@@ -164,7 +164,7 @@ jobs:
           done
           lipo -info "$installed"
           codesign --verify --all-architectures "$installed"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-installer
           path: dvdnavtex.pkg
@@ -178,10 +178,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: macos-installer
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: linux-*
           merge-multiple: true
