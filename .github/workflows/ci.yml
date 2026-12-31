@@ -99,7 +99,10 @@ jobs:
           installed=unpacked/Payload/usr/local/bin/dvdnavtex
           test -x "$installed"
           cmp "$exe" "$installed"
-          lipo -verify_arch arm64 x86_64 "$installed"
+          for arch in arm64 x86_64; do
+            lipo "$installed" -thin "$arch" -output "check-$arch"
+            test "$(lipo -archs "check-$arch")" = "$arch"
+          done
           lipo -info "$installed"
           codesign --verify --all-architectures "$installed"
       - uses: actions/upload-artifact@v4
