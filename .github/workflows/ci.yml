@@ -43,13 +43,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
         include:
           - os: ubuntu-24.04
             arch: x86_64
           - os: ubuntu-24.04-arm
             arch: arm64
-          - os: macos-latest
+          - os: macos-15
             arch: arm64
           - os: macos-15-intel
             arch: x86_64
@@ -103,7 +103,7 @@ jobs:
 
   macos-installer:
     needs: test
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
