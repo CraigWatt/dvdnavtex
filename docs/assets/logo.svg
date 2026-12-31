@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="dvdnavtex">
+  <rect width="128" height="128" rx="30" fill="#101b30"/>
+  <g fill="none" stroke-width="15">
+    <path d="M94 34a42.43 42.43 0 1 0 0 60" stroke="#6de6cf"/>
+    <path d="M84 44a28.28 28.28 0 1 0 0 40" stroke="#f1f5ff" stroke-width="6"/>
+  </g>
+  <circle cx="64" cy="64" r="7" fill="#6de6cf"/>
+  <path fill="#ffac65" d="M81 58h14V46l20 18-20 18V70H81z"/>
+</svg>

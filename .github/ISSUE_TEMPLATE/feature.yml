@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a change to dvdnavtex
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the DVD layout or workflow and any workaround you use.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: An example command and expected output would help.
+    validations:
+      required: true

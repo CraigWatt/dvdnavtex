@@ -39,11 +39,13 @@ if readelf -l dvdnavtex | grep -w INTERP || readelf -d dvdnavtex | grep -w NEEDE
 fi
 
 install -m 755 dvdnavtex "$stage/"
-cp README.md "$stage/"
+cp README.md LICENSE VERSION "$stage/"
+mkdir -p "$stage/source/docs"
+cp docs/dvdnavtex.1 "$stage/source/docs/"
 cp "$work/$lib/COPYING" "$stage/libdvdread-COPYING"
 cp /usr/share/doc/musl/copyright "$stage/musl-copyright"
-cp extractor.c Makefile "$work/$archive" "$stage/source/"
-cp scripts/package-linux.sh "$stage/source/scripts/"
+cp extractor.c Makefile VERSION LICENSE "$work/$archive" "$stage/source/"
+cp scripts/package-linux.sh scripts/coverage.sh "$stage/source/scripts/"
 cp -R tests "$stage/source/"
 tar -czf "$name.tar.gz" -C "$work" "$name"
 

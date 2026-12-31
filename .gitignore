@@ -1,9 +1,11 @@
 VTS*
 test
-dvdnavtex*
+/dvdnavtex
 .DS_Store
 /results
 /results/*
 /local_libs
 /local_libs/*
 /title_*.vob
+/coverage/
+/packaging/aur/out/

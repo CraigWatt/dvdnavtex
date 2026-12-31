@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a build, installation or extraction problem
+body:
+  - type: markdown
+    attributes:
+      value: For sensitive reports, follow [SECURITY.md](https://github.com/CraigWatt/dvdnavtex/blob/main/SECURITY.md). Do not attach commercial media.
+  - type: input
+    id: version
+    attributes:
+      label: Version and install method
+      description: Include the release tag or commit and how you installed it.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and CPU architecture
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the command and a description of the DVD layout, with private paths removed.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened instead?
+      description: Include relevant output and the exit status if available.
+    validations:
+      required: true

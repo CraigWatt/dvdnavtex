@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exe=$PWD/dvdnavtex
+exe=${DVDNAVTEX_EXE:-$PWD/dvdnavtex}
+version=$(cat VERSION)
 if [[ -n ${DVD_FIXTURE:-} ]]; then
   dvd=$(cd "$DVD_FIXTURE" && pwd)
   test -s "$dvd/VIDEO_TS/VIDEO_TS.IFO"
@@ -11,6 +12,16 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/dvdnavtex.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir empty output
+for flag in --help -h; do
+  "$exe" "$flag" | grep -F 'Usage: dvdnavtex'
+done
+for flag in --version -V; do
+  test "$("$exe" "$flag")" = "dvdnavtex $version"
+done
+if "$exe" || "$exe" --bad-option || "$exe" --help extra || "$exe" missing; then
+  echo "Unexpected success for invalid arguments" >&2
+  exit 1
+fi
 if "$exe" empty; then echo 'Accepted a directory without a DVD' >&2; exit 1; fi
 
 if [[ -z ${DVD_FIXTURE:-} ]]; then
@@ -18,7 +29,7 @@ if [[ -z ${DVD_FIXTURE:-} ]]; then
   dvd=$PWD/custom_dvd
 fi
 cd output
-"$exe" "$dvd" | tee extraction.log
+"$exe" -- "$dvd" | tee extraction.log
 grep -Fxq 'Number of Titles: 3' extraction.log
 for i in 1 2 3; do
   cmp "$dvd/VIDEO_TS/VTS_0${i}_1.VOB" "title_0$i.vob"

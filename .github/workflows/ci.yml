@@ -70,6 +70,35 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install pkgconf libdvdread
       - run: make test
+      - name: Check staged installation and release version
+        run: |
+          make install PREFIX=/usr DESTDIR="$RUNNER_TEMP/stage"
+          test -s "$RUNNER_TEMP/stage/usr/share/man/man1/dvdnavtex.1"
+          test "$("$RUNNER_TEMP/stage/usr/bin/dvdnavtex" --version)" = "dvdnavtex $(cat VERSION)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          fi
+      - name: Measure extractor coverage
+        if: matrix.os == 'ubuntu-24.04'
+        env:
+          CLANG: clang-18
+          LLVM_PROFDATA: llvm-profdata-18
+          LLVM_COV: llvm-cov-18
+        run: |
+          sudo apt-get install -y clang-18 llvm-18
+          make coverage
+          {
+            echo '### Extractor coverage'
+            echo '```'
+            cat coverage/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: extractor-coverage
+          path: coverage/
+          if-no-files-found: error
       - name: Build and test the standalone Linux archive
         if: runner.os == 'Linux'
         run: bash scripts/package-linux.sh
@@ -106,6 +135,9 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: native-*
@@ -113,7 +145,9 @@ jobs:
         run: |
           version=0.0.0
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version=${GITHUB_REF_NAME#v}; fi
-          mkdir -p payload/usr/local/bin
+          mkdir -p payload/usr/local/bin payload/usr/local/share/man/man1 payload/usr/local/share/doc/dvdnavtex
+          cp docs/dvdnavtex.1 payload/usr/local/share/man/man1/
+          cp LICENSE payload/usr/local/share/doc/dvdnavtex/
           exe=payload/usr/local/bin/dvdnavtex
           lipo -create native-arm64/dvdnavtex native-x86_64/dvdnavtex -output "$exe"
           chmod 755 "$exe"

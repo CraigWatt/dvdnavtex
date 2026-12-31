@@ -1,0 +1,52 @@
+.Dd December 31, 2026
+.Dt DVDNAVTEX 1
+.Os
+.Sh NAME
+.Nm dvdnavtex
+.Nd extract DVD-Video titles to individual VOB files
+.Sh SYNOPSIS
+.Nm
+.Op Fl Fl
+.Ar dvd_directory
+.Nm
+.Fl h | Fl Fl help
+.Nm
+.Fl V | Fl Fl version
+.Sh DESCRIPTION
+.Nm
+reads a local DVD-Video directory containing
+.Pa VIDEO_TS
+and copies the original sectors for each title into the current directory.
+It reports cell boundaries, sector ranges and navigation packet counts.
+No transcoding takes place.
+.Pp
+Use
+.Fl Fl
+before a path beginning with a hyphen.
+.Bl -tag -width "--version"
+.It Fl h , Fl Fl help
+Print usage and exit.
+.It Fl V , Fl Fl version
+Print the version and exit.
+.El
+.Sh FILES
+.Bl -tag -width "title_01.vob"
+.It Pa title_01.vob
+First output title.
+Subsequent titles use increasing numbers.
+Existing files are never overwritten.
+.El
+.Sh EXIT STATUS
+.Ex -std
+A failed title makes the command fail even if other titles succeed.
+Completed outputs remain in place.
+.Sh EXAMPLES
+Extract a DVD into a new directory:
+.Bd -literal -offset indent
+mkdir titles && cd titles
+dvdnavtex /path/to/custom_dvd
+.Ed
+.Sh LIMITATIONS
+Use simple, linear DVD layouts.
+Titles spanning multiple program chains are rejected.
+Shared chains, gaps and multiple angles can include extra material.
